@@ -74,11 +74,8 @@ dV_dreStruct <- function(mod) {
 
   b <- lapply(blocks_names, function(x) class(mod$modelStruct$reStruct[[x]])) # pdClass
 
-  data <- nlme::getData(mod)
+  data <- get_mod_data(mod)
   Z_design <- model.matrix(mod$modelStruct$reStruct, data = data)
-  if (inherits(mod$na.action, "exclude")) {
-    Z_design <- Z_design[!(rownames(Z_design) %in% names(mod$na.action)),,drop=FALSE]
-  }
   Z_names <- get_RE_names(mod$modelStruct$reStruct)[blocks_names]
 
   if (length(blocks) == 1L) {

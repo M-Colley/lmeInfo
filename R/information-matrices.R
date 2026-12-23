@@ -69,7 +69,7 @@ extract_varcomp.gls <- function(mod, separate_variances = FALSE, vector = FALSE)
   if (!is.null(mod$call$weights) && inherits(mod$modelStruct$varStruct, "varIdent") && separate_variances) {
     varStruct <- mod$modelStruct$varStruct
     var_formula <- nlme::getGroupsFormula(varStruct)
-    dat <- nlme::getData(mod)
+    dat <- get_mod_data(mod)
     grps <- stats::model.frame(var_formula, data = dat)
     levels <- unique(grps[,1])
     sigma_sq_grps <- sigma_sq * c(1, var_params^2)
@@ -126,7 +126,7 @@ extract_varcomp.lme <- function(mod, separate_variances = FALSE, vector = FALSE)
   if (!is.null(mod$call$weights) && inherits(mod$modelStruct$varStruct, "varIdent") && separate_variances) {
     varStruct <- mod$modelStruct$varStruct
     var_formula <- nlme::getGroupsFormula(varStruct)
-    dat <- nlme::getData(mod)
+    dat <- get_mod_data(mod)
     grps <- stats::model.frame(var_formula, data = dat)
     levels <- unique(grps[,1])
     sigma_sq_grps <- sigma_sq * c(1, var_params^2)
@@ -152,7 +152,7 @@ extract_varcomp.lme <- function(mod, separate_variances = FALSE, vector = FALSE)
 
 Q_matrix <- function(mod) {
   V_inv <- build_Sigma_mats(mod, invert = TRUE, sigma_scale = TRUE)
-  X <- model.matrix(mod, data = mod$data)
+  X <- get_X_matrix(mod)
   Vinv_X <- prod_blockmatrix(V_inv, X)
   XVXinv <- chol2inv(chol(t(X) %*% Vinv_X))
   X_Vinv <- t(Vinv_X)
@@ -243,7 +243,7 @@ Fisher_info <- function(mod, type = "expected", separate_variances = FALSE) {
 
   # For REML, need X and M matrices
   if (est_method == "REML") {
-    X <- model.matrix(mod, data = nlme::getData(mod))
+    X <- get_X_matrix(mod)
 
     # check for columns dropped from model
     col_names <- names(if (inherits(mod, "gls")) coef(mod) else nlme::fixef(mod))

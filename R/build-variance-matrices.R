@@ -1,11 +1,61 @@
 
+# Reconstruct model data frame in original row order, including variables
+# outside mod$data, after applying subset and na.action.
+get_mod_data <- function(mod) {
+  mCall <- mod$call
+  env <- environment(mod$terms)
+  if (is.null(env)) env <- parent.frame()
+
+  data <- if ("data" %in% names(mod) && !is.null(mod$data)) {
+    mod$data
+  } else if (!is.null(mCall$data)) {
+    eval(mCall$data, env)
+  } else {
+    env
+  }
+
+  fixed_rhs <- formula(stats::delete.response(stats::terms(mod)))
+  grps_form <- nlme::getGroupsFormula(mod)
+  f_all <- nlme::asOneFormula(formula(mod$modelStruct), fixed_rhs, grps_form)
+  environment(f_all) <- env
+
+  mfArgs <- list(formula = f_all, data = data, na.action = stats::na.pass)
+  if (!is.null(mCall$subset)) {
+    mfArgs$subset <- if (inherits(mCall$subset, "formula") || is.character(mCall$subset)) {
+      stats::asOneSidedFormula(mCall$subset)[[2L]]
+    } else {
+      mCall$subset
+    }
+  }
+  mf <- do.call(stats::model.frame, mfArgs)
+
+  if (nrow(mf) == 0L && mod$dims$N > 0L && is.environment(data)) {
+    return(data.frame()[seq_len(mod$dims$N), , drop = FALSE])
+  }
+
+  na_idx <- as.integer(mod$na.action)
+  if (length(na_idx) > 0L) {
+    mf <- mf[-na_idx, , drop = FALSE]
+  }
+  attr(mf, "terms") <- NULL
+  droplevels(mf)
+}
+
+get_X_matrix <- function(mod) {
+  dat <- get_mod_data(mod)
+  fixed_terms <- stats::delete.response(stats::terms(mod))
+  mf <- stats::model.frame(fixed_terms, data = dat)
+  contr <- mod$contrasts[intersect(names(mod$contrasts), names(mf))]
+  if (length(contr) == 0L) contr <- NULL
+  stats::model.matrix(fixed_terms, data = mf, contrasts.arg = contr)
+}
+
 get_cor_grouping <- function(mod, levels = NULL) {
   if (!is.null(mod$groups)) {
     struct <- mod$modelStruct$corStruct
     if (is.null(struct)) struct <- mod
     mod_formula <- nlme::getGroupsFormula(struct)
-    dat <- nlme::getData(mod)
-    if (inherits(na.action(mod), "exclude")) dat <- dat[-as.integer(na.action(mod)),,drop=FALSE]
+    dat <- get_mod_data(mod)
     grps <- stats::model.frame(mod_formula, data = dat)
     grps <- apply(grps, 1, paste, collapse = "/")
     if (is.null(levels)) levels <- unique(grps)
@@ -125,11 +175,8 @@ build_RE_mats <- function(mod, sigma_scale = FALSE) {
   all_groups <- rev(mod$groups)
 
   # Get the Z matrix data
-  data <- nlme::getData(mod)
-  Z_mat <- model.matrix(mod$modelStruct$reStruc, data)
-  if (inherits(mod$na.action, "exclude")) {
-    Z_mat <- Z_mat[!(rownames(Z_mat) %in% names(mod$na.action)),,drop=FALSE]
-  }
+  data <- get_mod_data(mod)
+  Z_mat <- model.matrix(mod$modelStruct$reStruct, data)
   row.names(Z_mat) <- NULL
 
   if (length(all_groups) == 1) {
